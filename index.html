@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>NFC Tag Reader</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0e17;
+    --surface: #111827;
+    --surface-raised: #1a2235;
+    --border: #1e2d45;
+    --text: #e2e8f0;
+    --text-dim: #64748b;
+    --accent: #22d3ee;
+    --accent-glow: rgba(34, 211, 238, 0.15);
+    --success: #34d399;
+    --warning: #fbbf24;
+    --error: #f87171;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: 'DM Sans', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    overflow-x: hidden;
+  }
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image: linear-gradient(rgba(34,211,238,0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(34,211,238,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+  header { position: relative; z-index: 1; padding: 1.5rem 1.25rem 1rem; text-align: center; border-bottom: 1px solid var(--border); }
+  header h1 { font-size: 1.25rem; font-weight: 700; letter-spacing: -0.02em; display: flex; align-items: center; justify-content: center; gap: 0.5rem; }
+  header h1 .icon { width: 28px; height: 28px; background: var(--accent-glow); border: 1px solid rgba(34,211,238,0.3); border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 0.9rem; }
+  .status-bar { margin-top: 0.5rem; font-size: 0.75rem; color: var(--text-dim); font-family: 'JetBrains Mono', monospace; }
+  .status-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 0.35rem; vertical-align: middle; }
+  .status-dot.idle { background: var(--text-dim); }
+  .status-dot.scanning { background: var(--accent); animation: pulse 1.5s ease-in-out infinite; }
+  .status-dot.success { background: var(--success); }
+  .status-dot.error { background: var(--error); }
+  @keyframes pulse { 0%, 100% { opacity: 1; box-shadow: 0 0 0 0 rgba(34,211,238,0.4); } 50% { opacity: 0.6; box-shadow: 0 0 0 6px rgba(34,211,238,0); } }
+  main { position: relative; z-index: 1; flex: 1; display: flex; flex-direction: column; padding: 1.25rem; gap: 1rem; }
+  .scan-section { display: flex; flex-direction: column; align-items: center; gap: 1rem; padding: 2rem 0; }
+  .scan-btn { width: 130px; height: 130px; border-radius: 50%; border: 2px solid rgba(34,211,238,0.3); background: linear-gradient(145deg, rgba(34,211,238,0.08), rgba(34,211,238,0.02)); color: var(--accent); font-family: 'DM Sans', sans-serif; font-size: 0.9rem; font-weight: 700; letter-spacing: 0.05em; cursor: pointer; transition: all 0.3s ease; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.4rem; position: relative; }
+  .scan-btn::before { content: ''; position: absolute; inset: -8px; border-radius: 50%; border: 1px solid rgba(34,211,238,0.08); transition: all 0.3s ease; }
+  .scan-btn:active { transform: scale(0.96); border-color: var(--accent); background: linear-gradient(145deg, rgba(34,211,238,0.15), rgba(34,211,238,0.05)); }
+  .scan-btn:active::before { border-color: rgba(34,211,238,0.2); }
+  .scan-btn.scanning { border-color: var(--accent); animation: ring-pulse 2s ease-in-out infinite; }
+  @keyframes ring-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(34,211,238,0.2); } 50% { box-shadow: 0 0 30px 5px rgba(34,211,238,0.1); } }
+  .scan-btn .nfc-icon { font-size: 2rem; line-height: 1; }
+  .scan-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  .results { flex: 1; display: flex; flex-direction: column; gap: 0.75rem; overflow-y: auto; padding-bottom: 1rem; }
+  .tag-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 1rem; animation: slideUp 0.3s ease-out; }
+  @keyframes slideUp { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+  .tag-card .tag-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem; }
+  .tag-card .tag-type { font-size: 0.65rem; font-family: 'JetBrains Mono', monospace; color: var(--accent); background: var(--accent-glow); padding: 0.2rem 0.5rem; border-radius: 4px; text-transform: uppercase; letter-spacing: 0.05em; }
+  .tag-card .tag-time { font-size: 0.65rem; font-family: 'JetBrains Mono', monospace; color: var(--text-dim); }
+  .tag-card .tag-serial { font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; color: var(--text-dim); margin-bottom: 0.75rem; word-break: break-all; }
+  .tag-record { background: var(--surface-raised); border-radius: 8px; padding: 0.75rem; margin-top: 0.5rem; }
+  .tag-record .record-label { font-size: 0.6rem; font-family: 'JetBrains Mono', monospace; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 0.35rem; }
+  .tag-record .record-value { font-size: 0.85rem; color: var(--text); word-break: break-all; line-height: 1.5; }
+  .tag-record .record-value a { color: var(--accent); text-decoration: none; }
+  .tag-record .record-value a:active { text-decoration: underline; }
+  .empty-state { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--text-dim); font-size: 0.85rem; text-align: center; gap: 0.25rem; padding: 2rem 0; }
+  .empty-state .hint { font-size: 0.75rem; opacity: 0.6; }
+  .error-banner { background: rgba(248,113,113,0.1); border: 1px solid rgba(248,113,113,0.2); border-radius: 10px; padding: 1rem; font-size: 0.8rem; line-height: 1.5; color: var(--error); text-align: center; }
+  .error-banner strong { display: block; margin-bottom: 0.25rem; }
+  .error-banner .help-text { color: var(--text-dim); font-size: 0.75rem; margin-top: 0.5rem; }
+  .clear-btn { display: block; margin: 0 auto; background: none; border: 1px solid var(--border); color: var(--text-dim); font-family: 'DM Sans', sans-serif; font-size: 0.75rem; padding: 0.4rem 1rem; border-radius: 6px; cursor: pointer; transition: all 0.2s; }
+  .clear-btn:active { background: var(--surface); color: var(--text); }
+</style>
+</head>
+<body>
+<header>
+  <h1><span class="icon">📡</span> NFC Reader</h1>
+  <div class="status-bar">
+    <span class="status-dot idle" id="statusDot"></span>
+    <span id="statusText">ready</span>
+  </div>
+</header>
+<main>
+  <div class="scan-section">
+    <button class="scan-btn" id="scanBtn" onclick="startScan()">
+      <span class="nfc-icon">⚡</span>
+      <span>SCAN</span>
+    </button>
+  </div>
+  <div class="results" id="results">
+    <div class="empty-state" id="emptyState">
+      <div>No tags scanned yet</div>
+      <div class="hint">Tap SCAN and hold your phone near an NFC tag</div>
+    </div>
+  </div>
+</main>
+<script>
+  const scanBtn = document.getElementById('scanBtn');
+  const statusDot = document.getElementById('statusDot');
+  const statusText = document.getElementById('statusText');
+  const results = document.getElementById('results');
+  const emptyState = document.getElementById('emptyState');
+  let reader = null;
+  let scanCount = 0;
+
+  function setStatus(state, text) {
+    statusDot.className = 'status-dot ' + state;
+    statusText.textContent = text;
+  }
+
+  function checkSupport() {
+    if (!('NDEFReader' in window)) {
+      scanBtn.disabled = true;
+      scanBtn.querySelector('span:last-child').textContent = 'N/A';
+      setStatus('error', 'web nfc not supported');
+      const banner = document.createElement('div');
+      banner.className = 'error-banner';
+      banner.innerHTML = '<strong>Web NFC Not Available</strong>Requires Chrome on Android (v89+) with an NFC-capable device.<div class="help-text">Make sure you are using Chrome (not Firefox/Samsung Browser) and your phone has NFC hardware enabled in settings.</div>';
+      results.innerHTML = '';
+      results.appendChild(banner);
+      return false;
+    }
+    return true;
+  }
+
+  async function startScan() {
+    if (!checkSupport()) return;
+    try {
+      if (reader) { return; }
+      scanBtn.classList.add('scanning');
+      scanBtn.querySelector('span:last-child').textContent = 'SCANNING';
+      setStatus('scanning', 'waiting for tag...');
+      reader = new NDEFReader();
+      await reader.scan();
+      reader.addEventListener('reading', ({ message, serialNumber }) => {
+        scanCount++;
+        setStatus('success', 'tag #' + scanCount + ' read');
+        addTagCard(message, serialNumber);
+        if (navigator.vibrate) navigator.vibrate(50);
+        setTimeout(() => { setStatus('scanning', 'waiting for tag...'); }, 2000);
+      });
+      reader.addEventListener('readingerror', () => {
+        setStatus('error', 'read error - try again');
+        if (navigator.vibrate) navigator.vibrate([50, 50, 50]);
+        setTimeout(() => { setStatus('scanning', 'waiting for tag...'); }, 2000);
+      });
+    } catch (err) {
+      console.error('NFC scan error:', err);
+      scanBtn.classList.remove('scanning');
+      scanBtn.querySelector('span:last-child').textContent = 'SCAN';
+      if (err.name === 'NotAllowedError') {
+        setStatus('error', 'permission denied');
+      } else {
+        setStatus('error', err.message || 'scan failed');
+      }
+      reader = null;
+    }
+  }
+
+  function addTagCard(message, serialNumber) {
+    if (emptyState) emptyState.remove();
+    const card = document.createElement('div');
+    card.className = 'tag-card';
+    const now = new Date();
+    const timeStr = now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    let recordsHTML = '';
+    if (message.records && message.records.length > 0) {
+      for (const record of message.records) {
+        const { recordType, data, mediaType } = record;
+        let label = recordType || 'unknown';
+        let value = '';
+        try {
+          if (recordType === 'text') {
+            const td = new TextDecoder(record.encoding || 'utf-8');
+            value = td.decode(data);
+            label = 'Text';
+          } else if (recordType === 'url') {
+            const td = new TextDecoder();
+            value = '<a href="' + td.decode(data) + '" target="_blank">' + td.decode(data) + '</a>';
+            label = 'URL';
+          } else if (recordType === 'mime') {
+            label = mediaType || 'MIME';
+            if (mediaType && mediaType.startsWith('text/')) {
+              const td = new TextDecoder();
+              value = td.decode(data);
+            } else {
+              value = data.byteLength + ' bytes';
+            }
+          } else if (recordType === 'smart-poster') {
+            label = 'Smart Poster';
+            value = 'Contains nested records';
+          } else {
+            try {
+              const td = new TextDecoder();
+              const decoded = td.decode(data);
+              value = decoded.length > 0 && decoded.length < 500 ? decoded : data.byteLength + ' bytes (binary)';
+            } catch { value = data.byteLength + ' bytes (binary)'; }
+            label = recordType;
+          }
+        } catch (e) { value = 'Error decoding record'; }
+        recordsHTML += '<div class="tag-record"><div class="record-label">' + label + '</div><div class="record-value">' + value + '</div></div>';
+      }
+    } else {
+      recordsHTML = '<div class="tag-record"><div class="record-label">Info</div><div class="record-value">Empty tag (no NDEF records)</div></div>';
+    }
+    card.innerHTML = '<div class="tag-header"><span class="tag-type">NDEF Tag</span><span class="tag-time">' + timeStr + '</span></div><div class="tag-serial">S/N: ' + (serialNumber || 'unknown') + '</div>' + recordsHTML;
+    results.insertBefore(card, results.firstChild);
+    if (!document.getElementById('clearBtn') && scanCount > 0) {
+      const btn = document.createElement('button');
+      btn.className = 'clear-btn';
+      btn.id = 'clearBtn';
+      btn.textContent = 'Clear History';
+      btn.onclick = () => { results.innerHTML = '<div class="empty-state" id="emptyState"><div>No tags scanned yet</div><div class="hint">Hold your phone near an NFC tag</div></div>'; scanCount = 0; };
+      results.appendChild(btn);
+    }
+  }
+  checkSupport();
+</script>
+</body>
+</html>
